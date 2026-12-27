@@ -1,0 +1,27 @@
+name: Verify & Build WaterSort Assist APK
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Setup Android SDK build-tools & platform 34
+        run: |
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+      - name: Run regression tests & build signed APK
+        run: ./build.sh
+      - name: Upload verified APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WaterSortAssist-APK
+          path: build/WaterSortAssist_4.0.apk
