@@ -233,7 +233,29 @@ final class BottleReader {
         for (RawBottle rb : candidates) {
             int bh = rb.bottom - rb.top;
             if (bh >= medH * 0.76f && bh <= medH * 2.15f) {
-                // Standard bottle if within +-24% of medH, otherwise BottleLong
+                if (bh > medH * 1.24f) {
+                    // Check if a white tutorial hand below the bottle artificially extended rb.bottom
+                    int whiteHandPx = 0;
+                    int hy0 = Math.min(h - 1, rb.top + medH - 12);
+                    int hy1 = Math.min(h - 1, rb.bottom);
+                    int hx0 = Math.max(0, rb.left - 10);
+                    int hx1 = Math.min(w - 1, rb.right + 10);
+                    for (int y = hy0; y <= hy1; y += 2) {
+                        for (int x = hx0; x <= hx1; x += 2) {
+                            int rgb = px.at(x, y);
+                            int r = (rgb >> 16) & 255;
+                            int g = (rgb >> 8) & 255;
+                            int b = rgb & 255;
+                            int mx = Math.max(r, Math.max(g, b));
+                            int mn = Math.min(r, Math.min(g, b));
+                            if (mn > 195 && (mx - mn) < 35) whiteHandPx++;
+                        }
+                    }
+                    if (whiteHandPx >= 35) {
+                        rb.bottom = Math.min(h - 1, rb.top + medH);
+                        bh = rb.bottom - rb.top;
+                    }
+                }
                 if (Math.abs(bh - medH) <= medH * 0.24f) {
                     rb.capacity = DEFAULT_CAPACITY;
                 } else {
@@ -250,12 +272,60 @@ final class BottleReader {
         List<int[]> allLiquidRgb = new ArrayList<>();
         boolean hasHidden = false;
 
+        int[] widths = new int[valid.size()];
+        for (int i = 0; i < valid.size(); i++) {
+            widths[i] = valid.get(i).right - valid.get(i).left;
+        }
+        Arrays.sort(widths);
+        int medW = widths[widths.length / 2];
+
         for (RawBottle rb : valid) {
             int bw = rb.right - rb.left;
             int bh = rb.bottom - rb.top;
+            if (bw > medW * 1.25f) {
+                // If white tutorial hand is overlapping the left edge, trim left to normal bottle width
+                int leftWhite = 0;
+                for (int y = rb.top; y < rb.bottom; y += 3) {
+                    for (int x = rb.left; x < rb.right - medW; x += 2) {
+                        int rgb = px.at(x, y);
+                        int r = (rgb >> 16) & 255, g = (rgb >> 8) & 255, b = rgb & 255;
+                        int mx = Math.max(r, Math.max(g, b)), mn = Math.min(r, Math.min(g, b));
+                        if (mn > 195 && (mx - mn) < 35) leftWhite++;
+                    }
+                }
+                if (leftWhite >= 15) {
+                    rb.left = rb.right - medW;
+                    bw = medW;
+                }
+            }
             int cx = (rb.left + rb.right) / 2;
 
-            // 1. Exclude CoveredBottle (burlap sack) / wooden Crate covering the bottle neck
+            // 1. Exclude EmptyAdBottle (locked '+' bottle): requires BOTH green '+' badge (upper 58%)
+            //    AND tan wooden tag/rope in the top 24% NECK zone, strictly inside rb.left..rb.right.
+            int greenPlus = 0;
+            int woodenTag = 0;
+            int yLim = rb.top + (int) (bh * 0.58f);
+            int yNeckLim = rb.top + (int) (bh * 0.24f);
+            int gx0 = Math.min(w - 1, rb.left + 2);
+            int gx1 = Math.min(w - 1, rb.right);
+            for (int y = rb.top; y < yLim; y += 2) {
+                for (int x = gx0; x <= gx1; x += 2) {
+                    int rgb = px.at(x, y);
+                    int r = (rgb >> 16) & 255;
+                    int g = (rgb >> 8) & 255;
+                    int b = rgb & 255;
+                    if (g > 165 && r < 110 && b < 85) {
+                        greenPlus++;
+                    } else if (y < yNeckLim && r > 135 && r < 245 && g > 85 && g < 195 && b > 35 && b < 135 && (r - b) > 50) {
+                        woodenTag++;
+                    }
+                }
+            }
+            if (greenPlus >= 6 && woodenTag >= 6) {
+                continue;
+            }
+
+            // 2. Exclude CoveredBottle (burlap sack) / wooden Crate covering the bottle neck
             int burlapPx = 0, neckPx = 0;
             int ny1 = rb.top + (int) (bh * 0.25f);
             int nx0 = rb.left + bw / 6;
@@ -274,26 +344,6 @@ final class BottleReader {
             }
             if (neckPx > 0 && (float) burlapPx / neckPx > 0.30f) {
                 hasHidden = true;
-                continue;
-            }
-
-            // 2. Exclude EmptyAdBottle (locked '+' bottle, even if partially covered by tutorial hand)
-            int greenPlus = 0;
-            int yLim = rb.top + (int) (bh * 0.65f);
-            int gx0 = Math.max(0, rb.left - 6);
-            int gx1 = Math.min(w - 1, rb.right + 14);
-            for (int y = rb.top; y < yLim; y += 2) {
-                for (int x = gx0; x <= gx1; x += 2) {
-                    int rgb = px.at(x, y);
-                    int r = (rgb >> 16) & 255;
-                    int g = (rgb >> 8) & 255;
-                    int b = rgb & 255;
-                    if (g > 165 && r < 110 && b < 85) {
-                        greenPlus++;
-                    }
-                }
-            }
-            if (greenPlus >= 6) {
                 continue;
             }
 
@@ -359,7 +409,7 @@ final class BottleReader {
                 slotDark[s] = dPx;
 
                 boolean isMystery = (wPx >= 3 && dPx >= 20 && sat < 0.35f);
-                boolean isLiquid = !isMystery && distBg > 95 && maxC > 95 && (sat > 0.28f || maxC > 195);
+                boolean isLiquid = !isMystery && distBg > 95 && maxC > 95 && sat > 0.28f;
                 if (isMystery) {
                     rb.slotFilled[s] = true;
                     rb.slotMystery[s] = true;

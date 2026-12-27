@@ -117,7 +117,7 @@ public class MainActivity extends Activity {
         scroll.addView(root);
 
         LinearLayout hero = card(root, INK, 0);
-        text(hero, "WATERSORT ASSIST   /   4.0", 12, ACCENT, true, 0).setLetterSpacing(0.08f);
+        text(hero, "WATERSORT ASSIST   /   4.1", 12, ACCENT, true, 0).setLetterSpacing(0.08f);
         text(hero, "Sand Sorting Auto Pro", 24, WHITE, true, 6);
         txtState = text(hero, "", 14, 0xFFC7CBE6, false, 4);
 
