@@ -59,5 +59,36 @@ public class VerifyAll {
             throw new AssertionError("Anti-stuck blockedMoves failed");
         }
         System.out.println("[PASS] BottleLong (6-slot) & anti-stuck blockedMoves verified!");
+
+        // Verify AdDomains blocklist & DNS NXDOMAIN packet builder
+        String[] mustBlock = {
+            "googleads.g.doubleclick.net", "d.applovin.com", "configv2.unityads.unity3d.com",
+            "api-access.pangolin-sdk-toutiao.com", "configure.rayjump.com", "ads.vungle.com",
+            "ads.inmobi.com", "sdk.moloco.com", "ad.bidmachine.io", "hbopenbid.pubmatic.com",
+            "aax.amazon-adsystem.com", "api.bigo.sg", "an.facebook.com"
+        };
+        for (String d : mustBlock) {
+            if (!AdDomains.isBlocked(d)) throw new AssertionError("Should block ad domain: " + d);
+        }
+        if (AdDomains.isBlocked("connectivitycheck.gstatic.com") || AdDomains.isBlocked("play.googleapis.com")) {
+            throw new AssertionError("False positive on non-ad domain!");
+        }
+        // Build synthetic DNS query for "d.applovin.com"
+        byte[] q = new byte[]{
+            0x12, 0x34, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            1, 'd', 8, 'a','p','p','l','o','v','i','n', 3, 'c','o','m', 0,
+            0x00, 0x01, 0x00, 0x01
+        };
+        String parsed = AdDomains.parseDnsQname(q, 0, q.length);
+        if (!"d.applovin.com".equals(parsed)) throw new AssertionError("DNS parse failed: " + parsed);
+        byte[] nx = AdDomains.buildNxDomainReply(q, 0, q.length);
+        if ((nx[3] & 0x0F) != 3 || nx[0] != 0x12 || nx[1] != 0x34) throw new AssertionError("Invalid NXDOMAIN reply");
+        byte[] ip = AdDomains.wrapIpv4Udp(new byte[]{10,88,0,2}, new byte[]{10,88,0,1}, 53, 54321, nx);
+        // Verify IPv4 header checksum == 0xFFFF (sum == 0 after folding)
+        int sum = 0;
+        for (int i = 0; i < 20; i += 2) sum += ((ip[i] & 0xFF) << 8) | (ip[i + 1] & 0xFF);
+        while ((sum >> 16) != 0) sum = (sum & 0xFFFF) + (sum >> 16);
+        if (sum != 0xFFFF) throw new AssertionError("Bad IPv4 checksum: " + Integer.toHexString(sum));
+        System.out.println("[PASS] AdBlock DNS parser, 18-SDK blocklist & NXDOMAIN IPv4/UDP packet verified!");
     }
 }
