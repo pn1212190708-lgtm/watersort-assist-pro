@@ -163,7 +163,8 @@ final class BottleReader {
             }
         }
 
-        boolean[] vis = new boolean[gw * gh];
+        int[] compId = new int[gw * gh];
+        int nextCid = 1;
         int[] queue = new int[gw * gh];
         List<RawBottle> candidates = new ArrayList<>();
         int minBw = (int) (w * 0.058f);
@@ -173,12 +174,13 @@ final class BottleReader {
         int maxBh = (int) (h * 0.44f); // allow BottleLong (up to 2x normal bottle height)
 
         for (int idx = 0; idx < fg.length; idx++) {
-            if (!fg[idx] || vis[idx]) {
+            if (!fg[idx] || compId[idx] != 0) {
                 continue;
             }
+            int cid = nextCid++;
             int head = 0, tail = 0;
             queue[tail++] = idx;
-            vis[idx] = true;
+            compId[idx] = cid;
             int minX = idx % gw, maxX = minX;
             int minY = idx / gw, maxY = minY;
             while (head < tail) {
@@ -189,10 +191,10 @@ final class BottleReader {
                 if (x > maxX) maxX = x;
                 if (y < minY) minY = y;
                 if (y > maxY) maxY = y;
-                if (x > 0 && fg[p - 1] && !vis[p - 1]) { vis[p - 1] = true; queue[tail++] = p - 1; }
-                if (x + 1 < gw && fg[p + 1] && !vis[p + 1]) { vis[p + 1] = true; queue[tail++] = p + 1; }
-                if (y > 0 && fg[p - gw] && !vis[p - gw]) { vis[p - gw] = true; queue[tail++] = p - gw; }
-                if (y + 1 < gh && fg[p + gw] && !vis[p + gw]) { vis[p + gw] = true; queue[tail++] = p + gw; }
+                if (x > 0 && fg[p - 1] && compId[p - 1] == 0) { compId[p - 1] = cid; queue[tail++] = p - 1; }
+                if (x + 1 < gw && fg[p + 1] && compId[p + 1] == 0) { compId[p + 1] = cid; queue[tail++] = p + 1; }
+                if (y > 0 && fg[p - gw] && compId[p - gw] == 0) { compId[p - gw] = cid; queue[tail++] = p - gw; }
+                if (y + 1 < gh && fg[p + gw] && compId[p + gw] == 0) { compId[p + gw] = cid; queue[tail++] = p + gw; }
             }
             int xL = minX * step;
             int xR = Math.min(w - 1, (maxX + 1) * step);
@@ -206,7 +208,7 @@ final class BottleReader {
             }
 
             if (bw > maxSingleBw) {
-                splitMergedComponent(fg, gw, minX, maxX, minY, maxY, y0, step, w, h, minBw, maxSingleBw, minBh, candidates);
+                splitMergedComponent(compId, cid, gw, minX, maxX, minY, maxY, y0, step, w, h, minBw, maxSingleBw, minBh, candidates);
             } else if (bh >= bw * 1.50f) {
                 RawBottle rb = new RawBottle();
                 rb.left = xL;
@@ -576,7 +578,7 @@ final class BottleReader {
         return new State(bottles, colorCount, targetMask, colorRgb, hasHidden, selectedIdx);
     }
 
-    private static void splitMergedComponent(boolean[] fg, int gw, int minX, int maxX, int minY, int maxY,
+    private static void splitMergedComponent(int[] compId, int cid, int gw, int minX, int maxX, int minY, int maxY,
                                              int y0, int step, int w, int h,
                                              int minBw, int maxSingleBw, int minBh, List<RawBottle> out) {
         int spanX = maxX - minX + 1;
@@ -587,7 +589,7 @@ final class BottleReader {
         for (int x = searchL; x <= searchR; x++) {
             int cnt = 0;
             for (int y = minY; y <= maxY; y++) {
-                if (fg[y * gw + x]) cnt++;
+                if (compId[y * gw + x] == cid) cnt++;
             }
             if (cnt < bestColCnt) {
                 bestColCnt = cnt;
@@ -604,7 +606,7 @@ final class BottleReader {
             for (int y = minY; y <= maxY; y++) {
                 int row = y * gw;
                 for (int x = rx0; x <= rx1; x++) {
-                    if (fg[row + x]) {
+                    if (compId[row + x] == cid) {
                         pxCnt++;
                         if (x < sMinX) sMinX = x;
                         if (x > sMaxX) sMaxX = x;
@@ -621,7 +623,7 @@ final class BottleReader {
             int bw = xR - xL;
             int bh = yB - yT;
             if (bw > maxSingleBw) {
-                splitMergedComponent(fg, gw, sMinX, sMaxX, sMinY, sMaxY, y0, step, w, h, minBw, maxSingleBw, minBh, out);
+                splitMergedComponent(compId, cid, gw, sMinX, sMaxX, sMinY, sMaxY, y0, step, w, h, minBw, maxSingleBw, minBh, out);
             } else if (bw >= minBw && bh >= minBh && bh >= bw * 1.50f) {
                 RawBottle rb = new RawBottle();
                 rb.left = xL;

@@ -40,7 +40,7 @@ fi
 "$BT/apksigner" sign --ks "$KEYSTORE" --ks-key-alias watersort \
   --ks-pass pass:watersort123 --key-pass pass:watersort123 \
   --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
-  --out build/WaterSortAssist_6.1.apk build/aligned.apk
+  --out build/WaterSortAssist_6.2.apk build/aligned.apk
 
-"$BT/apksigner" verify --verbose build/WaterSortAssist_6.1.apk
-echo "Built & verified: build/WaterSortAssist_6.1.apk"
+"$BT/apksigner" verify --verbose build/WaterSortAssist_6.2.apk
+echo "Built & verified: build/WaterSortAssist_6.2.apk"
