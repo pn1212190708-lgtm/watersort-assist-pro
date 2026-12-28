@@ -3,14 +3,18 @@ package vn.watersort.assist;
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.GestureDescription;
 import android.app.KeyguardManager;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Path;
 import android.hardware.HardwareBuffer;
+import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.provider.MediaStore;
+import java.io.OutputStream;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -256,12 +260,14 @@ public class BotService extends AccessibilityService {
         }
         row.addView(btnPlay);
 
-        row.addView(makeBtn("QUÉT", 0xFFE2E8F0, 0xFF102A28, 66, v -> {
+        row.addView(makeBtn("QUÉT", 0xFFE2E8F0, 0xFF102A28, 56, v -> {
             if (running) stopBot("Dừng để quét");
             startBot(true);
         }));
 
-        Button close = makeBtn("×", 0xFF2B2457, 0xFFFFFFFF, 36, v -> {
+        row.addView(makeBtn("LƯU", 0xFF334155, 0xFFE2E8F0, 44, v -> captureDebugSnapshot()));
+
+        Button close = makeBtn("×", 0xFF2B2457, 0xFFFFFFFF, 34, v -> {
             stopBot("Đã ẩn thanh nổi");
             userHidden = true;
             hideOverlay();
@@ -278,7 +284,7 @@ public class BotService extends AccessibilityService {
         txtStatus.setMaxLines(2);
         txtStatus.setPadding(0, MainActivity.dp(this, 3), 0, 0);
         txtStatus.setText(statusMsg);
-        overlay.addView(txtStatus, new LinearLayout.LayoutParams(MainActivity.dp(this, 186), -2));
+        overlay.addView(txtStatus, new LinearLayout.LayoutParams(MainActivity.dp(this, 214), -2));
 
         overlayLp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
@@ -520,14 +526,24 @@ public class BotService extends AccessibilityService {
                 pixelBuf = buf;
             }
             copy.getPixels(buf, 0, w, 0, 0, w, h);
+            long t0 = SystemClock.elapsedRealtimeNanos();
             BottleReader.Pixels px = new BottleReader.Pixels(buf, w, h);
             BottleReader.State state = BottleReader.read(px);
+            long t1 = SystemClock.elapsedRealtimeNanos();
             WaterSolver.Solution sol = (state != null) ? WaterSolver.solve(state, 50000, blockedSnapshot) : null;
+            long t2 = SystemClock.elapsedRealtimeNanos();
 
             boolean autoAds = prefs == null || prefs.getBoolean("auto_ads", true);
             boolean autoNext = prefs == null || prefs.getBoolean("auto_next", true);
             ScreenActions.Target visualAction = (state == null && !scanOnly)
                     ? ScreenActions.findVisualTarget(px, autoAds, autoNext) : null;
+            long t3 = SystemClock.elapsedRealtimeNanos();
+            long readMs = (t1 - t0) / 1_000_000L;
+            long solveMs = (t2 - t1) / 1_000_000L;
+            long matchMs = (t3 - t2) / 1_000_000L;
+            if (readMs + solveMs + matchMs > 120L) {
+                logEvent("PERF slow: read=" + readMs + "ms solve=" + solveMs + "ms match=" + matchMs + "ms");
+            }
             Arrays.fill(buf, 0);
 
             main.post(() -> {
@@ -546,6 +562,57 @@ public class BotService extends AccessibilityService {
         } finally {
             if (copy != null) copy.recycle();
             if (hw != null) hw.recycle();
+        }
+    }
+
+    private void captureDebugSnapshot() {
+        status("Đang lưu ảnh Debug…");
+        try {
+            takeScreenshot(0, getMainExecutor(), new AccessibilityService.TakeScreenshotCallback() {
+                @Override
+                public void onSuccess(AccessibilityService.ScreenshotResult result) {
+                    try {
+                        worker.execute(() -> {
+                            Bitmap hw = null;
+                            Bitmap copy = null;
+                            try (HardwareBuffer hb = result.getHardwareBuffer()) {
+                                hw = Bitmap.wrapHardwareBuffer(hb, result.getColorSpace());
+                                if (hw == null) throw new IllegalStateException();
+                                copy = hw.copy(Bitmap.Config.ARGB_8888, false);
+                                if (copy == null) throw new IllegalStateException();
+                                String fname = "ws_debug_" + (System.currentTimeMillis() / 1000L) + ".png";
+                                ContentValues cv = new ContentValues();
+                                cv.put(MediaStore.Images.Media.DISPLAY_NAME, fname);
+                                cv.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
+                                cv.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/WaterSortDebug");
+                                Uri uri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
+                                if (uri != null) {
+                                    try (OutputStream os = getContentResolver().openOutputStream(uri)) {
+                                        if (os != null) copy.compress(Bitmap.CompressFormat.PNG, 100, os);
+                                    }
+                                    main.post(() -> status("Đã lưu: Pictures/WaterSortDebug"));
+                                } else {
+                                    main.post(() -> status("Không lưu được ảnh Debug"));
+                                }
+                            } catch (Exception e) {
+                                main.post(() -> status("Lỗi lưu ảnh Debug"));
+                            } finally {
+                                if (copy != null) copy.recycle();
+                                if (hw != null) hw.recycle();
+                            }
+                        });
+                    } catch (RejectedExecutionException e) {
+                        result.getHardwareBuffer().close();
+                    }
+                }
+
+                @Override
+                public void onFailure(int errorCode) {
+                    status("Chụp ảnh Debug thất bại");
+                }
+            });
+        } catch (RuntimeException e) {
+            status("Thiếu quyền chụp màn hình");
         }
     }
 

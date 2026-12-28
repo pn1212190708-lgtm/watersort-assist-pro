@@ -24,4 +24,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: WaterSortAssist-APK
-          path: build/WaterSortAssist_6.0.apk
+          path: build/WaterSortAssist_6.1.apk

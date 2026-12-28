@@ -14,11 +14,17 @@ public class VerifyAll {
     }
 
     static void check(String name, String path, int expectMinBottles, boolean expectHidden) throws Exception {
-        BottleReader.State st = BottleReader.read(load(path));
+        BottleReader.Pixels px = load(path);
+        long t0 = System.nanoTime();
+        BottleReader.State st = BottleReader.read(px);
+        long t1 = System.nanoTime();
         if (st == null) throw new AssertionError(name + ": NULL!");
         WaterSolver.Solution sol = WaterSolver.solve(st, 50000);
-        System.out.printf("[PASS] %-26s bottles=%2d colors=%d hidden=%-5b solved=%-5b moves=%2d%n",
-            name, st.bottles.length, st.colorCount, st.hasHidden, sol.solved, sol.moves.size());
+        long t2 = System.nanoTime();
+        long readMs = (t1 - t0) / 1_000_000L;
+        long solveMs = (t2 - t1) / 1_000_000L;
+        System.out.printf("[PASS] %-26s bottles=%2d colors=%d hidden=%-5b solved=%-5b moves=%2d (%2dms+%2dms)%n",
+            name, st.bottles.length, st.colorCount, st.hasHidden, sol.solved, sol.moves.size(), readMs, solveMs);
         if (st.bottles.length < expectMinBottles || st.hasHidden != expectHidden || !sol.solved || sol.moves.isEmpty()) {
             throw new AssertionError(name + " failed!");
         }
