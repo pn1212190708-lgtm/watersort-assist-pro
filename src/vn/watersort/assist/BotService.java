@@ -182,7 +182,7 @@ public class BotService extends AccessibilityService {
         if (!running || scanOnly) return false;
         boolean autoAds = prefs == null || prefs.getBoolean("auto_ads", true);
         if (!autoAds || !ScreenActions.isAdRedirectPkg(pkg)) return false;
-        return lastInGameMs > 0L && (SystemClock.uptimeMillis() - lastInGameMs) < 15000L;
+        return lastInGameMs > 0L && (SystemClock.uptimeMillis() - lastInGameMs) < 25000L;
     }
 
     private boolean isGameOrAdForeground(String pkg) {
@@ -430,12 +430,12 @@ public class BotService extends AccessibilityService {
         }
         if (isRecoverableAdRedirect(curPkg)) {
             adRedirectRetries++;
-            if (adRedirectRetries <= 2) {
+            if (adRedirectRetries == 1) {
                 status("Quay lại game từ quảng cáo…");
                 performGlobalAction(GLOBAL_ACTION_BACK);
-                schedule(1100);
+                schedule(850);
                 return;
-            } else if (adRedirectRetries <= 5) {
+            } else if (adRedirectRetries <= 6) {
                 status("Mở lại game…");
                 try {
                     Intent launch = getPackageManager().getLaunchIntentForPackage(GAME_PKG);
@@ -445,7 +445,7 @@ public class BotService extends AccessibilityService {
                     }
                 } catch (Exception ignored) {
                 }
-                schedule(1300);
+                schedule(1000);
                 return;
             }
             stopBot("Đã rời game · " + movesDone + " bước");

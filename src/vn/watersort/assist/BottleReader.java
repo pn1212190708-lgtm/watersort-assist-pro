@@ -229,8 +229,56 @@ final class BottleReader {
         // Use lower-median height as standard 4-slot bottle reference
         int medH = heights[heights.length / 2];
 
-        List<RawBottle> valid = new ArrayList<>();
+        // Split vertically merged bottles (e.g. rounded bottom of upper bottle touching cork/neck of lower bottle)
+        List<RawBottle> splitCandidates = new ArrayList<>(candidates.size() + 4);
         for (RawBottle rb : candidates) {
+            RawBottle cur = rb;
+            while (cur.bottom - cur.top >= medH * 1.65f) {
+                int sy0 = cur.top + (int) (medH * 0.90f);
+                int sy1 = Math.min(cur.bottom - (int) (medH * 0.70f), cur.top + (int) (medH * 1.08f));
+                if (sy1 <= sy0) break;
+                int bestY = -1;
+                float bestRatio = 1.0f;
+                int rowSamples = Math.max(1, (cur.right - cur.left) / 2 + 1);
+                for (int y = sy0; y <= sy1; y += 2) {
+                    int fgCnt = 0;
+                    for (int x = cur.left; x <= cur.right; x += 2) {
+                        int rgb = px.at(x, y);
+                        int r = (rgb >> 16) & 255;
+                        int g = (rgb >> 8) & 255;
+                        int b = rgb & 255;
+                        if (Math.abs(r - bgR) + Math.abs(g - bgG) + Math.abs(b - bgB) > 38) {
+                            fgCnt++;
+                        }
+                    }
+                    float ratio = (float) fgCnt / rowSamples;
+                    if (ratio < bestRatio) {
+                        bestRatio = ratio;
+                        bestY = y;
+                    }
+                }
+                if (bestY > 0 && bestRatio <= 0.65f) {
+                    RawBottle topHalf = new RawBottle();
+                    topHalf.left = cur.left;
+                    topHalf.top = cur.top;
+                    topHalf.right = cur.right;
+                    topHalf.bottom = bestY;
+                    splitCandidates.add(topHalf);
+                    RawBottle botHalf = new RawBottle();
+                    botHalf.left = cur.left;
+                    botHalf.top = bestY + 1;
+                    botHalf.right = cur.right;
+                    botHalf.bottom = cur.bottom;
+                    cur = botHalf;
+                } else {
+                    break; // genuine single BottleLong with full-width walls
+                }
+            }
+            splitCandidates.add(cur);
+        }
+
+        List<RawBottle> valid = new ArrayList<>();
+        for (RawBottle rb : splitCandidates) {
             int bh = rb.bottom - rb.top;
             if (bh >= medH * 0.76f && bh <= medH * 2.15f) {
                 if (bh > medH * 1.24f) {

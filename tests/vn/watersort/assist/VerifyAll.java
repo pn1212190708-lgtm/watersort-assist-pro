@@ -34,6 +34,7 @@ public class VerifyAll {
         check("Level 05 (? + 2 sacks)", fx + "level05_mystery_2sacks.png", 16, true);
         check("Level 05 (? + 1 sack)", fx + "level05_mystery_1sack.png", 16, true);
         check("Level 06 (2 greens)", fx + "level06_dark_green.png", 13, false);
+        check("Level 12 (vertical split)", fx + "level12_vertical_merge.png", 12, true);
 
         BottleReader.Pixels p6 = load(fx + "well_done_claim.png");
         ScreenActions.Target t6 = ScreenActions.findVisualTarget(p6, true, true);
