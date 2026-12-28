@@ -93,27 +93,37 @@ final class ScreenActions {
                 || s.equals("dismiss") || s.equals("no thanks") || s.equals("không cảm ơn");
     }
 
-    /** Returns true if the current Accessibility hierarchy looks like an ad (Install / Google Play / Interested). */
-    static boolean hasAdMarkers(AccessibilityNodeInfo root) {
+    /**
+     * Returns true if the Accessibility hierarchy contains fullscreen ad markers
+     * (Install / Google Play / Interested) OUTSIDE the bottom banner ad strip (y >= 85%).
+     * This prevents permanent in-game bottom banners (e.g. Shopee "Cài đặt" at y=93%)
+     * from falsely blocking game popups like "Get / Free", "Well Done!", and "OpenChest".
+     */
+    static boolean hasFullscreenAdMarkers(AccessibilityNodeInfo root, int h) {
         if (root == null) return false;
         int[] visited = {0};
-        return scanAdMarkers(root, 0, visited);
+        return scanAdMarkers(root, h, 0, visited);
     }
 
-    private static boolean scanAdMarkers(AccessibilityNodeInfo node, int depth, int[] visited) {
+    private static boolean scanAdMarkers(AccessibilityNodeInfo node, int h, int depth, int[] visited) {
         if (node == null || depth > 12 || visited[0] > 120) return false;
         visited[0]++;
         if (node.isVisibleToUser()) {
-            String t = norm(node.getText());
-            String d = norm(node.getContentDescription());
-            if (isAdMarkerText(t) || isAdMarkerText(d)) return true;
+            Rect r = new Rect();
+            node.getBoundsInScreen(r);
+            boolean inBottomBanner = h > 0 && r.top >= h * 0.85f;
+            if (!inBottomBanner) {
+                String t = norm(node.getText());
+                String d = norm(node.getContentDescription());
+                if (isAdMarkerText(t) || isAdMarkerText(d)) return true;
+            }
         }
         int count = Math.min(node.getChildCount(), 40);
         for (int i = 0; i < count && visited[0] <= 120; i++) {
             AccessibilityNodeInfo child = node.getChild(i);
             if (child != null) {
                 try {
-                    if (scanAdMarkers(child, depth + 1, visited)) return true;
+                    if (scanAdMarkers(child, h, depth + 1, visited)) return true;
                 } finally {
                     child.recycle();
                 }
@@ -136,7 +146,7 @@ final class ScreenActions {
             Target adClose = search(root, null, w, h, 0, visited, true);
             if (adClose != null) return adClose;
         }
-        if (allowNext && !hasAdMarkers(root)) {
+        if (allowNext && !hasFullscreenAdMarkers(root, h)) {
             visited[0] = 0;
             return search(root, expectedPkg, w, h, 0, visited, false);
         }

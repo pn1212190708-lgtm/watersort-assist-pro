@@ -58,6 +58,14 @@ public class VerifyAll {
         }
         System.out.printf("[PASS] %-26s target=%s@(%d,%d)%n", "Get Bottle (Free AD)", t8.label, t8.x, t8.y);
 
+        BottleReader.Pixels p8b = load(fx + "get_unlock_bottle_banner.png");
+        ScreenActions.Target t8b = ScreenActions.findVisualTarget(p8b, true, true);
+        if (BottleReader.read(p8b) != null || t8b == null || !t8b.label.equals("Free")
+                || Math.abs(t8b.x - 494) > 25 || Math.abs(t8b.y - 839) > 25) {
+            throw new AssertionError("Get Free bottle (with banner) failed: " + (t8b == null ? "null" : t8b.x + "," + t8b.y));
+        }
+        System.out.printf("[PASS] %-26s target=%s@(%d,%d)%n", "Get Bottle (+banner)", t8b.label, t8b.x, t8b.y);
+
         BottleReader.Pixels p9 = load(fx + "ad_endcard_install_wait.png");
         ScreenActions.Target t9 = ScreenActions.findVisualTarget(p9, true, true);
         if (BottleReader.read(p9) != null || t9 != null) {

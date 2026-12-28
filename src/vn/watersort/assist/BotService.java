@@ -569,7 +569,7 @@ public class BotService extends AccessibilityService {
                 AccessibilityNodeInfo root = foregroundRoot();
                 if (root != null) {
                     try {
-                        adScreen = ScreenActions.hasAdMarkers(root);
+                        adScreen = ScreenActions.hasFullscreenAdMarkers(root, h);
                         target = ScreenActions.findNodeTarget(root, GAME_PKG, w, h, autoAds, autoNext && !adScreen);
                     } finally {
                         root.recycle();
