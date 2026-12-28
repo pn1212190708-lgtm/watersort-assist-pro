@@ -19,12 +19,18 @@ final class ScreenActions {
         final int y;
         final int kind;
         final String label;
+        final float score;
 
         Target(int x, int y, int kind, String label) {
+            this(x, y, kind, label, 1.0f);
+        }
+
+        Target(int x, int y, int kind, String label, float score) {
             this.x = x;
             this.y = y;
             this.kind = kind;
             this.label = label;
+            this.score = score;
         }
     }
 
@@ -198,20 +204,42 @@ final class ScreenActions {
     }
 
     /**
-     * Visual detector for non-board screens (ordered from highest safety to lowest):
-     * 1. Corner 'X' close button for ads/popups (when allowAds is true) — checked FIRST!
-     * 2. OpenChestPopup: white "Claim" text centered below purple "Claim x2" button
-     * 3. "Get / Unlock new empty bottle" popup: green "Free" button on right of cream card (never taps $0.99 Starter!)
-     * 4. "Well Done!" Purple + Gold-border "Claim 20" button (y = 70%..86%)
-     * Note: Generic green/blue pill button matching is intentionally disabled because ad end-cards
-     * ("Cài đặt" / "Install") use large green/blue pills in y=60%..84% that launch Google Play Store!
+     * Maa-Architecture Visual Pipeline (ordered from highest precision to fallback):
+     * 1. ZNCC Template Matching (OpenCV TM_CCOEFF_NORMED equivalent) inside bounded ROI:
+     *    - Corner 'X' close button (top-right / top-left)
+     *    - OpenChestPopup "Claim x2" -> taps white "Claim" text centered directly below
+     *    - "Get / Unlock new empty bottle" green "Free" button (never taps grey countdown or $0.99 Starter!)
+     *    - "Well Done!" purple-gold "Claim 20" button
+     * 2. Geometric Fallbacks (for unseen ad X styles or theme variations)
      */
     static Target findVisualTarget(BottleReader.Pixels px, boolean allowAds, boolean allowNext) {
         if (allowAds) {
+            if (TemplateMatcher.isReady()) {
+                TemplateMatcher.Match xmR = TemplateMatcher.match(px, "btn_ad_close_x", 0.80f, 0.01f, 1.00f, 0.18f, 0.78f);
+                if (xmR != null) return new Target(xmR.cx, xmR.cy, KIND_AD_CLOSE, "×", xmR.score);
+                TemplateMatcher.Match xmL = TemplateMatcher.match(px, "btn_ad_close_x", 0.00f, 0.01f, 0.20f, 0.18f, 0.78f);
+                if (xmL != null) return new Target(xmL.cx, xmL.cy, KIND_AD_CLOSE, "×", xmL.score);
+            }
             Target cross = findCornerCloseX(px);
             if (cross != null) return cross;
         }
         if (allowNext) {
+            if (TemplateMatcher.isReady()) {
+                TemplateMatcher.Match chestM = TemplateMatcher.match(px, "btn_chest_claimx2", 0.20f, 0.54f, 0.80f, 0.74f, 0.75f);
+                if (chestM != null) {
+                    Target whiteBelow = findWhiteTextBelow(px, chestM.bottom, chestM.score);
+                    if (whiteBelow != null) return whiteBelow;
+                }
+                TemplateMatcher.Match freeM = TemplateMatcher.match(px, "btn_get_free", 0.46f, 0.45f, 0.90f, 0.60f, 0.78f);
+                if (freeM != null) {
+                    return new Target(freeM.cx, freeM.cy, KIND_NEXT, "Free", freeM.score);
+                }
+                TemplateMatcher.Match claimM = TemplateMatcher.match(px, "btn_well_done_claim", 0.18f, 0.69f, 0.82f, 0.88f, 0.75f);
+                if (claimM != null) {
+                    return new Target(claimM.cx, claimM.cy, KIND_NEXT, "Claim", claimM.score);
+                }
+            }
+
             Target chestClaim = findChestWhiteClaim(px);
             if (chestClaim != null) return chestClaim;
 
@@ -220,6 +248,39 @@ final class ScreenActions {
 
             Target claim = findPurpleClaimButton(px);
             if (claim != null) return claim;
+        }
+        return null;
+    }
+
+    private static Target findWhiteTextBelow(BottleReader.Pixels px, int topY, float parentScore) {
+        int w = px.w, h = px.h;
+        int wy0 = Math.min(h - 1, topY + Math.max(10, (int) (h * 0.008f)));
+        int wy1 = Math.min(h, topY + (int) (h * 0.075f));
+        int wx0 = (int) (w * 0.35f);
+        int wx1 = (int) (w * 0.65f);
+        int wMinX = w, wMaxX = -1, wMinY = h, wMaxY = -1, wCnt = 0;
+        for (int y = wy0; y < wy1; y += 2) {
+            int row = y * w;
+            for (int x = wx0; x < wx1; x += 2) {
+                int rgb = px.data[row + x];
+                int r = (rgb >> 16) & 255;
+                int g = (rgb >> 8) & 255;
+                int b = rgb & 255;
+                if (r > 220 && g > 220 && b > 220) {
+                    wCnt++;
+                    if (x < wMinX) wMinX = x;
+                    if (x > wMaxX) wMaxX = x;
+                    if (y < wMinY) wMinY = y;
+                    if (y > wMaxY) wMaxY = y;
+                }
+            }
+        }
+        if (wCnt >= 60 && wCnt <= 1400) {
+            int wCx = (wMinX + wMaxX) / 2;
+            int wCy = (wMinY + wMaxY) / 2;
+            if (Math.abs(wCx - w / 2) <= w * 0.10f) {
+                return new Target(wCx, wCy, KIND_NEXT, "Claim", parentScore);
+            }
         }
         return null;
     }

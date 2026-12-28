@@ -126,6 +126,7 @@ public class BotService extends AccessibilityService {
         live = this;
         wm = getSystemService(WindowManager.class);
         prefs = getSharedPreferences("watersort_prefs", 0);
+        TemplateMatcher.initFromAndroid(this);
         main.removeCallbacks(poll);
         main.post(poll);
     }
@@ -582,10 +583,11 @@ public class BotService extends AccessibilityService {
                 }
                 if (target != null && !overlayContains(target.x, target.y)) {
                     lastActionTapMs = SystemClock.uptimeMillis();
+                    String conf = target.score < 0.999f ? (" " + Math.round(target.score * 100f) + "%") : "";
                     if (target.kind == ScreenActions.KIND_AD_CLOSE) {
-                        status("Đóng quảng cáo (" + target.label + ")");
+                        status("Đóng quảng cáo (" + target.label + conf + ")");
                     } else {
-                        status("Bấm " + target.label + " sang màn");
+                        status("Bấm " + target.label + conf + " sang màn");
                     }
                     dispatchTap(target.x, target.y, token, 900);
                     return;

@@ -1,0 +1,49 @@
+{
+  "MainLoop": {
+    "next": [
+      "CloseAdX",
+      "ClaimChestWhite",
+      "UnlockFreeBottle",
+      "WellDoneClaim",
+      "MainLoop"
+    ],
+    "post_delay": 450
+  },
+  "CloseAdX": {
+    "recognition": "TemplateMatch",
+    "template": "btn_ad_close_x.png",
+    "roi": [576, 16, 144, 272],
+    "threshold": 0.78,
+    "action": "Click",
+    "post_delay": 900,
+    "next": ["MainLoop"]
+  },
+  "ClaimChestWhite": {
+    "recognition": "TemplateMatch",
+    "template": "btn_chest_claimx2.png",
+    "roi": [144, 864, 432, 320],
+    "threshold": 0.75,
+    "action": "Click",
+    "target_offset": [0, 115, 0, 0],
+    "post_delay": 900,
+    "next": ["MainLoop"]
+  },
+  "UnlockFreeBottle": {
+    "recognition": "TemplateMatch",
+    "template": "btn_get_free.png",
+    "roi": [330, 720, 320, 240],
+    "threshold": 0.78,
+    "action": "Click",
+    "post_delay": 1200,
+    "next": ["MainLoop"]
+  },
+  "WellDoneClaim": {
+    "recognition": "TemplateMatch",
+    "template": "btn_well_done_claim.png",
+    "roi": [130, 1104, 460, 304],
+    "threshold": 0.75,
+    "action": "Click",
+    "post_delay": 900,
+    "next": ["MainLoop"]
+  }
+}

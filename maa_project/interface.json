@@ -1,0 +1,23 @@
+{
+  "interface_version": 2,
+  "name": "WaterSort Assist Pro (Sand Sorting Challenge)",
+  "version": "6.0.0",
+  "controller": [
+    {
+      "name": "Android (ADB / Shizuku)",
+      "type": "Adb"
+    }
+  ],
+  "resource": [
+    {
+      "name": "Default (720x1600+)",
+      "path": ["{PROJECT_DIR}/resource"]
+    }
+  ],
+  "task": [
+    {
+      "name": "AutoPlay & Popup/Ad Handler",
+      "entry": "MainLoop"
+    }
+  ]
+}

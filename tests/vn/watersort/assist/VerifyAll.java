@@ -25,6 +25,9 @@ public class VerifyAll {
     }
 
     public static void main(String[] args) throws Exception {
+        TemplateMatcher.initFromDir("assets/templates");
+        if (!TemplateMatcher.isReady()) throw new AssertionError("TemplateMatcher failed to load assets/templates!");
+
         String fx = "tests/fixtures/";
         check("Level 02", fx + "level02.png", 10, false);
         check("Level 03 (sack)", fx + "level03_sack.png", 11, true);
@@ -38,34 +41,34 @@ public class VerifyAll {
 
         BottleReader.Pixels p6 = load(fx + "well_done_claim.png");
         ScreenActions.Target t6 = ScreenActions.findVisualTarget(p6, true, true);
-        if (BottleReader.read(p6) != null || t6 == null || !t6.label.equals("Claim") || Math.abs(t6.y - 1264) > 25) {
+        if (BottleReader.read(p6) != null || t6 == null || !t6.label.equals("Claim") || Math.abs(t6.y - 1264) > 25 || t6.score < 0.80f) {
             throw new AssertionError("Well Done Claim 20 failed");
         }
-        System.out.printf("[PASS] %-26s target=%s@(%d,%d)%n", "Well Done (Claim 20)", t6.label, t6.x, t6.y);
+        System.out.printf("[PASS] %-26s target=%s@(%d,%d) zncc=%.2f%n", "Well Done (Claim 20)", t6.label, t6.x, t6.y, t6.score);
 
         BottleReader.Pixels p7 = load(fx + "chest_white_claim.png");
         ScreenActions.Target t7 = ScreenActions.findVisualTarget(p7, true, true);
         if (BottleReader.read(p7) != null || t7 == null || !t7.label.equals("Claim")
-                || Math.abs(t7.x - 359) > 25 || Math.abs(t7.y - 1143) > 25) {
+                || Math.abs(t7.x - 359) > 25 || Math.abs(t7.y - 1143) > 25 || t7.score < 0.80f) {
             throw new AssertionError("Chest white Claim failed: " + (t7 == null ? "null" : t7.x + "," + t7.y));
         }
-        System.out.printf("[PASS] %-26s target=%s@(%d,%d)%n", "Chest (white Claim)", t7.label, t7.x, t7.y);
+        System.out.printf("[PASS] %-26s target=%s@(%d,%d) zncc=%.2f%n", "Chest (white Claim)", t7.label, t7.x, t7.y, t7.score);
 
         BottleReader.Pixels p8 = load(fx + "get_unlock_bottle.png");
         ScreenActions.Target t8 = ScreenActions.findVisualTarget(p8, true, true);
         if (BottleReader.read(p8) != null || t8 == null || !t8.label.equals("Free")
-                || Math.abs(t8.x - 494) > 25 || Math.abs(t8.y - 839) > 25) {
+                || Math.abs(t8.x - 494) > 25 || Math.abs(t8.y - 839) > 25 || t8.score < 0.80f) {
             throw new AssertionError("Get Free bottle failed: " + (t8 == null ? "null" : t8.x + "," + t8.y));
         }
-        System.out.printf("[PASS] %-26s target=%s@(%d,%d)%n", "Get Bottle (Free AD)", t8.label, t8.x, t8.y);
+        System.out.printf("[PASS] %-26s target=%s@(%d,%d) zncc=%.2f%n", "Get Bottle (Free AD)", t8.label, t8.x, t8.y, t8.score);
 
         BottleReader.Pixels p8b = load(fx + "get_unlock_bottle_banner.png");
         ScreenActions.Target t8b = ScreenActions.findVisualTarget(p8b, true, true);
         if (BottleReader.read(p8b) != null || t8b == null || !t8b.label.equals("Free")
-                || Math.abs(t8b.x - 494) > 25 || Math.abs(t8b.y - 839) > 25) {
+                || Math.abs(t8b.x - 494) > 25 || Math.abs(t8b.y - 839) > 25 || t8b.score < 0.80f) {
             throw new AssertionError("Get Free bottle (with banner) failed: " + (t8b == null ? "null" : t8b.x + "," + t8b.y));
         }
-        System.out.printf("[PASS] %-26s target=%s@(%d,%d)%n", "Get Bottle (+banner)", t8b.label, t8b.x, t8b.y);
+        System.out.printf("[PASS] %-26s target=%s@(%d,%d) zncc=%.2f%n", "Get Bottle (+banner)", t8b.label, t8b.x, t8b.y, t8b.score);
 
         BottleReader.Pixels p9 = load(fx + "ad_endcard_install_wait.png");
         ScreenActions.Target t9 = ScreenActions.findVisualTarget(p9, true, true);
@@ -78,11 +81,11 @@ public class VerifyAll {
         BottleReader.Pixels p10 = load(fx + "ad_endcard_close_x.png");
         ScreenActions.Target t10 = ScreenActions.findVisualTarget(p10, true, true);
         if (BottleReader.read(p10) != null || t10 == null || t10.kind != ScreenActions.KIND_AD_CLOSE
-                || Math.abs(t10.x - 658) > 25 || Math.abs(t10.y - 52) > 25) {
+                || Math.abs(t10.x - 658) > 25 || Math.abs(t10.y - 52) > 25 || t10.score < 0.80f) {
             throw new AssertionError("Ad end-card X close failed: "
                     + (t10 == null ? "null" : t10.label + "@(" + t10.x + "," + t10.y + ")"));
         }
-        System.out.printf("[PASS] %-26s target=%s@(%d,%d)%n", "Ad End-Card (close X)", t10.label, t10.x, t10.y);
+        System.out.printf("[PASS] %-26s target=%s@(%d,%d) zncc=%.2f%n", "Ad End-Card (close X)", t10.label, t10.x, t10.y, t10.score);
 
         if (!ScreenActions.isAdRedirectPkg("com.android.vending")
                 || !ScreenActions.isAdRedirectPkg("com.android.chrome")
