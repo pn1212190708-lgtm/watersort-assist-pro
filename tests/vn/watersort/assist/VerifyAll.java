@@ -58,6 +58,30 @@ public class VerifyAll {
         }
         System.out.printf("[PASS] %-26s target=%s@(%d,%d)%n", "Get Bottle (Free AD)", t8.label, t8.x, t8.y);
 
+        BottleReader.Pixels p9 = load(fx + "ad_endcard_install_wait.png");
+        ScreenActions.Target t9 = ScreenActions.findVisualTarget(p9, true, true);
+        if (BottleReader.read(p9) != null || t9 != null) {
+            throw new AssertionError("Ad end-card without X MUST NOT tap Install! Got: "
+                    + (t9 == null ? "null" : t9.label + "@(" + t9.x + "," + t9.y + ")"));
+        }
+        System.out.printf("[PASS] %-26s target=null (never taps Install)%n", "Ad End-Card (wait X)");
+
+        BottleReader.Pixels p10 = load(fx + "ad_endcard_close_x.png");
+        ScreenActions.Target t10 = ScreenActions.findVisualTarget(p10, true, true);
+        if (BottleReader.read(p10) != null || t10 == null || t10.kind != ScreenActions.KIND_AD_CLOSE
+                || Math.abs(t10.x - 658) > 25 || Math.abs(t10.y - 52) > 25) {
+            throw new AssertionError("Ad end-card X close failed: "
+                    + (t10 == null ? "null" : t10.label + "@(" + t10.x + "," + t10.y + ")"));
+        }
+        System.out.printf("[PASS] %-26s target=%s@(%d,%d)%n", "Ad End-Card (close X)", t10.label, t10.x, t10.y);
+
+        if (!ScreenActions.isAdRedirectPkg("com.android.vending")
+                || !ScreenActions.isAdRedirectPkg("com.android.chrome")
+                || ScreenActions.isAdRedirectPkg("puzzle.sand.sort.challenge")) {
+            throw new AssertionError("isAdRedirectPkg check failed");
+        }
+        System.out.println("[PASS] Google Play & browser ad-redirect recovery matcher verified!");
+
         // Synthetic BottleLong (6-slot) + blockedMoves anti-stuck verification
         BottleReader.Bottle[] mix = {
             new BottleReader.Bottle(0, 0, 70, 300, 6, new int[]{1, 1, 2, 2, 1, 0}, 5, false),

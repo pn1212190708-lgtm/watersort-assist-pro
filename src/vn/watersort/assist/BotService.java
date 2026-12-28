@@ -3,6 +3,7 @@ package vn.watersort.assist;
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.GestureDescription;
 import android.app.KeyguardManager;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Path;
@@ -59,6 +60,8 @@ public class BotService extends AccessibilityService {
     private int movesDone;
     private int missingFrames;
     private int awayCount;
+    private int adRedirectRetries;
+    private long lastInGameMs;
     private long absentSinceMs;
     private long lastActionTapMs;
     private long nextShotMs;
@@ -175,10 +178,18 @@ public class BotService extends AccessibilityService {
         return "";
     }
 
+    private boolean isRecoverableAdRedirect(String pkg) {
+        if (!running || scanOnly) return false;
+        boolean autoAds = prefs == null || prefs.getBoolean("auto_ads", true);
+        if (!autoAds || !ScreenActions.isAdRedirectPkg(pkg)) return false;
+        return lastInGameMs > 0L && (SystemClock.uptimeMillis() - lastInGameMs) < 15000L;
+    }
+
     private boolean isGameOrAdForeground(String pkg) {
         if (GAME_PKG.equals(pkg)) return true;
         boolean autoAds = prefs == null || prefs.getBoolean("auto_ads", true);
-        return autoAds && ScreenActions.isAdWindow(pkg);
+        if (autoAds && ScreenActions.isAdWindow(pkg)) return true;
+        return isRecoverableAdRedirect(pkg);
     }
 
     private void refreshOverlayVisibility() {
@@ -186,6 +197,9 @@ public class BotService extends AccessibilityService {
         boolean autoBar = prefs == null || prefs.getBoolean("auto_bar", true);
         String pkg = currentForegroundPkg();
         if (isGameOrAdForeground(pkg)) {
+            if (!ScreenActions.isAdRedirectPkg(pkg)) {
+                lastInGameMs = SystemClock.uptimeMillis();
+            }
             absentSinceMs = 0L;
             if (autoBar && !userHidden && overlay == null) {
                 showOverlay();
@@ -362,6 +376,8 @@ public class BotService extends AccessibilityService {
         movesDone = 0;
         missingFrames = 0;
         awayCount = 0;
+        adRedirectRetries = 0;
+        lastInGameMs = SystemClock.uptimeMillis();
         if (btnPlay != null) {
             btnPlay.setText("DỪNG");
             btnPlay.setBackground(MainActivity.shape(0xFFFF7A6B, MainActivity.dp(this, 9)));
@@ -378,6 +394,7 @@ public class BotService extends AccessibilityService {
         lastActedBoard = null;
         blockedMoves.clear();
         awayCount = 0;
+        adRedirectRetries = 0;
         main.removeCallbacks(tick);
         main.removeCallbacks(watchdog);
         pixelBuf = null;
@@ -411,6 +428,29 @@ public class BotService extends AccessibilityService {
             stopBot("Màn hình khóa · " + movesDone + " bước");
             return;
         }
+        if (isRecoverableAdRedirect(curPkg)) {
+            adRedirectRetries++;
+            if (adRedirectRetries <= 2) {
+                status("Quay lại game từ quảng cáo…");
+                performGlobalAction(GLOBAL_ACTION_BACK);
+                schedule(1100);
+                return;
+            } else if (adRedirectRetries <= 5) {
+                status("Mở lại game…");
+                try {
+                    Intent launch = getPackageManager().getLaunchIntentForPackage(GAME_PKG);
+                    if (launch != null) {
+                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                        startActivity(launch);
+                    }
+                } catch (Exception ignored) {
+                }
+                schedule(1300);
+                return;
+            }
+            stopBot("Đã rời game · " + movesDone + " bước");
+            return;
+        }
         if (!curPkg.isEmpty() && !isGameOrAdForeground(curPkg)) {
             awayCount++;
             if (awayCount >= 4) {
@@ -421,6 +461,10 @@ public class BotService extends AccessibilityService {
             return;
         }
         awayCount = 0;
+        adRedirectRetries = 0;
+        if (!curPkg.isEmpty()) {
+            lastInGameMs = SystemClock.uptimeMillis();
+        }
 
         main.removeCallbacks(watchdog);
         main.postDelayed(watchdog, 8000L);
@@ -517,18 +561,24 @@ public class BotService extends AccessibilityService {
             missingFrames++;
             boolean autoAds = prefs == null || prefs.getBoolean("auto_ads", true);
             boolean autoNext = prefs == null || prefs.getBoolean("auto_next", true);
-            if ((autoAds || autoNext) && missingFrames >= 2 && SystemClock.uptimeMillis() - lastActionTapMs > 1500L) {
+            boolean ready = missingFrames >= 2
+                    || (visualAction != null && visualAction.kind == ScreenActions.KIND_AD_CLOSE);
+            if ((autoAds || autoNext) && ready && SystemClock.uptimeMillis() - lastActionTapMs > 1400L) {
                 ScreenActions.Target target = null;
+                boolean adScreen = false;
                 AccessibilityNodeInfo root = foregroundRoot();
                 if (root != null) {
                     try {
-                        target = ScreenActions.findNodeTarget(root, GAME_PKG, w, h, autoAds, autoNext);
+                        adScreen = ScreenActions.hasAdMarkers(root);
+                        target = ScreenActions.findNodeTarget(root, GAME_PKG, w, h, autoAds, autoNext && !adScreen);
                     } finally {
                         root.recycle();
                     }
                 }
-                if (target == null) {
-                    target = visualAction;
+                if (target == null && visualAction != null) {
+                    if (visualAction.kind == ScreenActions.KIND_AD_CLOSE || !adScreen) {
+                        target = visualAction;
+                    }
                 }
                 if (target != null && !overlayContains(target.x, target.y)) {
                     lastActionTapMs = SystemClock.uptimeMillis();

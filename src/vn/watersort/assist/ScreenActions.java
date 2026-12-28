@@ -63,8 +63,22 @@ final class ScreenActions {
                 || s.startsWith("com.chartboost.");
     }
 
+    static boolean isAdRedirectPkg(String pkg) {
+        String s = norm(pkg);
+        return s.equals("com.android.vending")
+                || s.equals("com.android.chrome")
+                || s.equals("com.sec.android.app.sbrowser")
+                || s.equals("com.android.browser")
+                || s.equals("org.mozilla.firefox")
+                || s.equals("com.microsoft.emmx")
+                || s.equals("com.opera.browser")
+                || s.equals("com.mi.globalbrowser")
+                || s.equals("com.heytap.browser")
+                || s.equals("com.vivo.browser");
+    }
+
     static boolean isForbidden(String s) {
-        return s.matches(".*(install|download|cài đặt|tải xuống|watch|quảng cáo|unlock|mở khóa|shop|store|buy|mua|learn more|google play|x2|x3|x4|x5).*");
+        return s.matches(".*(install|download|cài đặt|tải xuống|watch|quảng cáo|unlock|mở khóa|shop|store|buy|mua|learn more|tìm hiểu thêm|google play|x2|x3|x4|x5).*");
     }
 
     static boolean isNextLabel(String s) {
@@ -79,6 +93,42 @@ final class ScreenActions {
                 || s.equals("dismiss") || s.equals("no thanks") || s.equals("không cảm ơn");
     }
 
+    /** Returns true if the current Accessibility hierarchy looks like an ad (Install / Google Play / Interested). */
+    static boolean hasAdMarkers(AccessibilityNodeInfo root) {
+        if (root == null) return false;
+        int[] visited = {0};
+        return scanAdMarkers(root, 0, visited);
+    }
+
+    private static boolean scanAdMarkers(AccessibilityNodeInfo node, int depth, int[] visited) {
+        if (node == null || depth > 12 || visited[0] > 120) return false;
+        visited[0]++;
+        if (node.isVisibleToUser()) {
+            String t = norm(node.getText());
+            String d = norm(node.getContentDescription());
+            if (isAdMarkerText(t) || isAdMarkerText(d)) return true;
+        }
+        int count = Math.min(node.getChildCount(), 40);
+        for (int i = 0; i < count && visited[0] <= 120; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                try {
+                    if (scanAdMarkers(child, depth + 1, visited)) return true;
+                } finally {
+                    child.recycle();
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean isAdMarkerText(String s) {
+        if (s.isEmpty()) return false;
+        return s.equals("cài đặt") || s.equals("install") || s.equals("download") || s.equals("tải xuống")
+                || s.equals("google play") || s.equals("interested") || s.equals("not interested")
+                || s.contains("google play") || s.contains("ad choices") || s.contains("sponsored");
+    }
+
     static Target findNodeTarget(AccessibilityNodeInfo root, String expectedPkg, int w, int h, boolean allowAds, boolean allowNext) {
         if (root == null) return null;
         int[] visited = {0};
@@ -86,7 +136,7 @@ final class ScreenActions {
             Target adClose = search(root, null, w, h, 0, visited, true);
             if (adClose != null) return adClose;
         }
-        if (allowNext) {
+        if (allowNext && !hasAdMarkers(root)) {
             visited[0] = 0;
             return search(root, expectedPkg, w, h, 0, visited, false);
         }
@@ -138,14 +188,19 @@ final class ScreenActions {
     }
 
     /**
-     * Visual detector for non-board screens:
-     * 1. OpenChestPopup: white "Claim" text centered below purple "Claim x2" button
-     * 2. "Get / Unlock new empty bottle" popup: green "Free" button on right of cream card (never taps $0.99 Starter!)
-     * 3. "Well Done!" Purple + Gold-border "Claim 20" button (y = 70%..86%)
-     * 4. Bright Green or Blue centered Next/Continue button (y = 60%..84%)
-     * 5. Corner 'X' close button for ads/popups (when allowAds is true)
+     * Visual detector for non-board screens (ordered from highest safety to lowest):
+     * 1. Corner 'X' close button for ads/popups (when allowAds is true) — checked FIRST!
+     * 2. OpenChestPopup: white "Claim" text centered below purple "Claim x2" button
+     * 3. "Get / Unlock new empty bottle" popup: green "Free" button on right of cream card (never taps $0.99 Starter!)
+     * 4. "Well Done!" Purple + Gold-border "Claim 20" button (y = 70%..86%)
+     * Note: Generic green/blue pill button matching is intentionally disabled because ad end-cards
+     * ("Cài đặt" / "Install") use large green/blue pills in y=60%..84% that launch Google Play Store!
      */
     static Target findVisualTarget(BottleReader.Pixels px, boolean allowAds, boolean allowNext) {
+        if (allowAds) {
+            Target cross = findCornerCloseX(px);
+            if (cross != null) return cross;
+        }
         if (allowNext) {
             Target chestClaim = findChestWhiteClaim(px);
             if (chestClaim != null) return chestClaim;
@@ -155,16 +210,6 @@ final class ScreenActions {
 
             Target claim = findPurpleClaimButton(px);
             if (claim != null) return claim;
-
-            Target green = findColorButton(px, true);
-            if (green != null) return green;
-
-            Target blue = findColorButton(px, false);
-            if (blue != null) return blue;
-        }
-        if (allowAds) {
-            Target cross = findCornerCloseX(px);
-            if (cross != null) return cross;
         }
         return null;
     }
@@ -358,66 +403,15 @@ final class ScreenActions {
         return null;
     }
 
-    private static Target findColorButton(BottleReader.Pixels px, boolean green) {
-        int w = px.w, h = px.h;
-        int y0 = (int) (h * 0.60f);
-        int y1 = (int) (h * 0.84f);
-        int x0 = (int) (w * 0.18f);
-        int x1 = (int) (w * 0.82f);
-        int minX = w, maxX = -1, minY = h, maxY = -1, cnt = 0;
-        for (int y = y0; y < y1; y += 2) {
-            int row = y * w;
-            for (int x = x0; x < x1; x += 2) {
-                int rgb = px.data[row + x];
-                int r = (rgb >> 16) & 255;
-                int g = (rgb >> 8) & 255;
-                int b = rgb & 255;
-                boolean match = green
-                        ? (g > 155 && r < 110 && b < 140 && (g - r) > 60)
-                        : (b > 185 && r < 90 && g > 100 && g < 210 && (b - r) > 100);
-                if (match) {
-                    cnt++;
-                    if (x < minX) minX = x;
-                    if (x > maxX) maxX = x;
-                    if (y < minY) minY = y;
-                    if (y > maxY) maxY = y;
-                }
-            }
-        }
-        if (cnt < 250) return null;
-        int bw = maxX - minX + 1;
-        int bh = maxY - minY + 1;
-        float area = (bw * bh) / 4.0f;
-        if (bw < w * 0.25f || bw > w * 0.65f || bh < h * 0.035f || bh > h * 0.105f) return null;
-        if (area <= 0 || cnt / area < 0.45f) return null;
-
-        int whitePx = 0, innerPx = 0;
-        for (int y = minY + bh / 5; y < maxY - bh / 5; y += 2) {
-            int row = y * w;
-            for (int x = minX + bw / 6; x < maxX - bw / 6; x += 2) {
-                int rgb = px.data[row + x];
-                int r = (rgb >> 16) & 255;
-                int g = (rgb >> 8) & 255;
-                int b = rgb & 255;
-                if (r > 210 && g > 210 && b > 210) whitePx++;
-                innerPx++;
-            }
-        }
-        float whiteRatio = innerPx > 0 ? (float) whitePx / innerPx : 0f;
-        if (whiteRatio < 0.02f || whiteRatio > 0.40f) return null;
-
-        return new Target((minX + maxX) / 2, (minY + maxY) / 2, KIND_NEXT, "Next");
-    }
-
     /** Detects a crisp white or dark 'X' close icon in the top-left or top-right corner of ads/popups. */
     private static Target findCornerCloseX(BottleReader.Pixels px) {
         int w = px.w, h = px.h;
-        int yStart = (int) (h * 0.025f);
-        int yEnd = (int) (h * 0.18f);
-        int leftEnd = (int) (w * 0.18f);
-        int rightStart = (int) (w * 0.82f);
+        int yStart = (int) (h * 0.015f);
+        int yEnd = (int) (h * 0.20f);
+        int leftEnd = (int) (w * 0.19f);
+        int rightStart = (int) (w * 0.81f);
 
-        int[][] zones = {{(int) (w * 0.01f), leftEnd}, {rightStart, (int) (w * 0.99f)}};
+        int[][] zones = {{rightStart, (int) (w * 0.99f)}, {(int) (w * 0.01f), leftEnd}};
         for (int[] z : zones) {
             Target t = scanZoneForX(px, z[0], yStart, z[1], yEnd, true);
             if (t != null) return t;
@@ -443,7 +437,7 @@ final class ScreenActions {
                 int b = rgb & 255;
                 int lum = r * 3 + g * 6 + b;
                 if (bright) {
-                    mask[mRow + x] = lum > 2150 && Math.min(r, Math.min(g, b)) > 180;
+                    mask[mRow + x] = lum > 1750 && Math.min(r, Math.min(g, b)) > 150;
                 } else {
                     mask[mRow + x] = lum < 750;
                 }
@@ -484,9 +478,9 @@ final class ScreenActions {
             int bw = maxX - minX + 1;
             int bh = maxY - minY + 1;
             if (bw < minSz || bh < minSz || bw > maxSz || bh > maxSz) continue;
-            if (bw < bh * 0.8f || bw > bh * 1.25f) continue;
+            if (bw < bh * 0.78f || bw > bh * 1.28f) continue;
             float area = bw * bh;
-            if (tail < area * 0.14f || tail > area * 0.58f) continue;
+            if (tail < area * 0.14f || tail > area * 0.62f) continue;
 
             int onDiag = 0, d1Mask = 0, d2Mask = 0, center = 0;
             for (int k = 0; k < tail; k++) {
@@ -494,13 +488,13 @@ final class ScreenActions {
                 float fy = ((q[k] / zw) - minY + 0.5f) / bh;
                 float d1 = Math.abs(fx - fy);
                 float d2 = Math.abs(fx + fy - 1.0f);
-                if (Math.min(d1, d2) < 0.20f) onDiag++;
+                if (Math.min(d1, d2) < 0.22f) onDiag++;
                 int bin = Math.min(9, (int) (fx * 10f));
-                if (d1 < 0.115f) d1Mask |= (1 << bin);
-                if (d2 < 0.115f) d2Mask |= (1 << bin);
-                if (Math.abs(fx - 0.5f) < 0.13f && Math.abs(fy - 0.5f) < 0.13f) center++;
+                if (d1 < 0.13f) d1Mask |= (1 << bin);
+                if (d2 < 0.13f) d2Mask |= (1 << bin);
+                if (Math.abs(fx - 0.5f) < 0.15f && Math.abs(fy - 0.5f) < 0.15f) center++;
             }
-            if (onDiag >= tail * 0.92f && Integer.bitCount(d1Mask) >= 9 && Integer.bitCount(d2Mask) >= 9 && center >= 1) {
+            if (onDiag >= tail * 0.88f && Integer.bitCount(d1Mask) >= 8 && Integer.bitCount(d2Mask) >= 8 && center >= 1) {
                 return new Target(x0 + (minX + maxX) / 2, y0 + (minY + maxY) / 2, KIND_AD_CLOSE, "×");
             }
         }
