@@ -139,12 +139,20 @@ final class ScreenActions {
 
     /**
      * Visual detector for non-board screens:
-     * 1. "Well Done!" Purple + Gold-border "Claim 20" button (y = 70%..86%)
-     * 2. Bright Green or Blue centered Next/Continue button (y = 60%..84%)
-     * 3. Corner 'X' close button for ads/popups (when allowAds is true)
+     * 1. OpenChestPopup: white "Claim" text centered below purple "Claim x2" button
+     * 2. "Get / Unlock new empty bottle" popup: green "Free" button on right of cream card (never taps $0.99 Starter!)
+     * 3. "Well Done!" Purple + Gold-border "Claim 20" button (y = 70%..86%)
+     * 4. Bright Green or Blue centered Next/Continue button (y = 60%..84%)
+     * 5. Corner 'X' close button for ads/popups (when allowAds is true)
      */
     static Target findVisualTarget(BottleReader.Pixels px, boolean allowAds, boolean allowNext) {
         if (allowNext) {
+            Target chestClaim = findChestWhiteClaim(px);
+            if (chestClaim != null) return chestClaim;
+
+            Target freeBottle = findGetFreeBottleButton(px);
+            if (freeBottle != null) return freeBottle;
+
             Target claim = findPurpleClaimButton(px);
             if (claim != null) return claim;
 
@@ -159,6 +167,137 @@ final class ScreenActions {
             if (cross != null) return cross;
         }
         return null;
+    }
+
+    /**
+     * Detects OpenChestPopup (+100 treasure chest):
+     * Purple-gold "Claim x2" button at y = 56%..72% WITH crisp white "Claim" text centered right below it.
+     * Targets the white "Claim" text below instead of the "Claim x2" ad button!
+     */
+    private static Target findChestWhiteClaim(BottleReader.Pixels px) {
+        int w = px.w, h = px.h;
+        int y0 = (int) (h * 0.56f);
+        int y1 = (int) (h * 0.72f);
+        int x0 = (int) (w * 0.20f);
+        int x1 = (int) (w * 0.80f);
+
+        int minX = w, maxX = -1, minY = h, maxY = -1, cnt = 0;
+        for (int y = y0; y < y1; y += 2) {
+            int row = y * w;
+            for (int x = x0; x < x1; x += 2) {
+                int rgb = px.data[row + x];
+                int r = (rgb >> 16) & 255;
+                int g = (rgb >> 8) & 255;
+                int b = rgb & 255;
+                if (r > 65 && r < 165 && g < 85 && b > 165) {
+                    cnt++;
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                }
+            }
+        }
+        if (cnt < 800) return null;
+        int bw = maxX - minX + 1;
+        int bh = maxY - minY + 1;
+        float area = (bw * bh) / 4.0f;
+        int cx = (minX + maxX) / 2;
+        if (bw < w * 0.24f || bw > w * 0.62f || bh < h * 0.04f || bh > h * 0.11f) return null;
+        if (area <= 0 || cnt / area < 0.45f || Math.abs(cx - w / 2) > w * 0.12f) return null;
+
+        // Scan directly below the purple button for the centered white "Claim" text
+        int wy0 = Math.min(h - 1, maxY + Math.max(12, (int) (h * 0.01f)));
+        int wy1 = Math.min(h, maxY + (int) (h * 0.075f));
+        int wx0 = (int) (w * 0.35f);
+        int wx1 = (int) (w * 0.65f);
+        int wMinX = w, wMaxX = -1, wMinY = h, wMaxY = -1, wCnt = 0;
+        for (int y = wy0; y < wy1; y += 2) {
+            int row = y * w;
+            for (int x = wx0; x < wx1; x += 2) {
+                int rgb = px.data[row + x];
+                int r = (rgb >> 16) & 255;
+                int g = (rgb >> 8) & 255;
+                int b = rgb & 255;
+                if (r > 220 && g > 220 && b > 220) {
+                    wCnt++;
+                    if (x < wMinX) wMinX = x;
+                    if (x > wMaxX) wMaxX = x;
+                    if (y < wMinY) wMinY = y;
+                    if (y > wMaxY) wMaxY = y;
+                }
+            }
+        }
+        if (wCnt >= 60 && wCnt <= 1400) {
+            int wCx = (wMinX + wMaxX) / 2;
+            int wCy = (wMinY + wMaxY) / 2;
+            if (Math.abs(wCx - w / 2) <= w * 0.10f) {
+                return new Target(wCx, wCy, KIND_NEXT, "Claim");
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Detects "Get / Unlock new empty bottle" popup:
+     * Large cream card (y = 30%..58%) with Blue "600" button on left and Green "Free" (ad) button on right.
+     * Targets the Green "Free" button at y = 47%..58% (strictly above the $0.99 Starter Pack banner!).
+     */
+    private static Target findGetFreeBottleButton(BottleReader.Pixels px) {
+        int w = px.w, h = px.h;
+        // 1. Verify large cream card interior (y = 30%..58%, x = 12%..88%)
+        int cream = 0, tot = 0;
+        for (int y = (int) (h * 0.30f); y < (int) (h * 0.58f); y += 4) {
+            int row = y * w;
+            for (int x = (int) (w * 0.12f); x < (int) (w * 0.88f); x += 4) {
+                int rgb = px.data[row + x];
+                int r = (rgb >> 16) & 255;
+                int g = (rgb >> 8) & 255;
+                int b = rgb & 255;
+                if (r > 225 && g > 215 && b > 185) cream++;
+                tot++;
+            }
+        }
+        if (tot == 0 || (float) cream / tot < 0.45f) return null;
+
+        // 2. Verify Blue "600" button on left (y = 47%..58%, x = 12%..49%)
+        int by0 = (int) (h * 0.47f), by1 = (int) (h * 0.58f);
+        int blueCnt = 0;
+        for (int y = by0; y < by1; y += 2) {
+            int row = y * w;
+            for (int x = (int) (w * 0.12f); x < (int) (w * 0.49f); x += 2) {
+                int rgb = px.data[row + x];
+                int r = (rgb >> 16) & 255;
+                int g = (rgb >> 8) & 255;
+                int b = rgb & 255;
+                if (r < 90 && g > 120 && g < 220 && b > 200) blueCnt++;
+            }
+        }
+        if (blueCnt < 800) return null;
+
+        // 3. Locate Green "Free" button on right (y = 47%..58%, x = 50%..88%)
+        int gMinX = w, gMaxX = -1, gMinY = h, gMaxY = -1, gCnt = 0;
+        for (int y = by0; y < by1; y += 2) {
+            int row = y * w;
+            for (int x = (int) (w * 0.50f); x < (int) (w * 0.88f); x += 2) {
+                int rgb = px.data[row + x];
+                int r = (rgb >> 16) & 255;
+                int g = (rgb >> 8) & 255;
+                int b = rgb & 255;
+                if (r < 110 && g > 160 && b < 80) {
+                    gCnt++;
+                    if (x < gMinX) gMinX = x;
+                    if (x > gMaxX) gMaxX = x;
+                    if (y < gMinY) gMinY = y;
+                    if (y > gMaxY) gMaxY = y;
+                }
+            }
+        }
+        if (gCnt < 900) return null;
+        int gw = gMaxX - gMinX + 1;
+        int gh = gMaxY - gMinY + 1;
+        if (gw < w * 0.20f || gw > w * 0.42f || gh < h * 0.035f || gh > h * 0.095f) return null;
+        return new Target((gMinX + gMaxX) / 2, (gMinY + gMaxY) / 2, KIND_NEXT, "Free");
     }
 
     /** Detects the purple button with gold/yellow border ("Claim 20") on Well Done! screen. */

@@ -37,10 +37,26 @@ public class VerifyAll {
 
         BottleReader.Pixels p6 = load(fx + "well_done_claim.png");
         ScreenActions.Target t6 = ScreenActions.findVisualTarget(p6, true, true);
-        if (BottleReader.read(p6) != null || t6 == null || !t6.label.equals("Claim")) {
+        if (BottleReader.read(p6) != null || t6 == null || !t6.label.equals("Claim") || Math.abs(t6.y - 1264) > 25) {
             throw new AssertionError("Well Done Claim 20 failed");
         }
         System.out.printf("[PASS] %-26s target=%s@(%d,%d)%n", "Well Done (Claim 20)", t6.label, t6.x, t6.y);
+
+        BottleReader.Pixels p7 = load(fx + "chest_white_claim.png");
+        ScreenActions.Target t7 = ScreenActions.findVisualTarget(p7, true, true);
+        if (BottleReader.read(p7) != null || t7 == null || !t7.label.equals("Claim")
+                || Math.abs(t7.x - 359) > 25 || Math.abs(t7.y - 1143) > 25) {
+            throw new AssertionError("Chest white Claim failed: " + (t7 == null ? "null" : t7.x + "," + t7.y));
+        }
+        System.out.printf("[PASS] %-26s target=%s@(%d,%d)%n", "Chest (white Claim)", t7.label, t7.x, t7.y);
+
+        BottleReader.Pixels p8 = load(fx + "get_unlock_bottle.png");
+        ScreenActions.Target t8 = ScreenActions.findVisualTarget(p8, true, true);
+        if (BottleReader.read(p8) != null || t8 == null || !t8.label.equals("Free")
+                || Math.abs(t8.x - 494) > 25 || Math.abs(t8.y - 839) > 25) {
+            throw new AssertionError("Get Free bottle failed: " + (t8 == null ? "null" : t8.x + "," + t8.y));
+        }
+        System.out.printf("[PASS] %-26s target=%s@(%d,%d)%n", "Get Bottle (Free AD)", t8.label, t8.x, t8.y);
 
         // Synthetic BottleLong (6-slot) + blockedMoves anti-stuck verification
         BottleReader.Bottle[] mix = {
