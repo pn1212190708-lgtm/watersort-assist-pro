@@ -622,12 +622,12 @@ public class BotService extends AccessibilityService {
 
         int settleMs;
         if (speed == SPEED_TURBO) {
-            settleMs = move.completesBottle ? 1250 : 520;
+            settleMs = move.completesBottle ? 1500 : 620;
         } else if (speed == SPEED_SAFE) {
-            settleMs = move.completesBottle ? 2100 : 1100;
+            settleMs = move.completesBottle ? 2500 : 1250;
         } else {
-            // SPEED_SMART: fast pour, full settle for cork + fly-to-top-box + new-box-slide animation
-            settleMs = move.completesBottle ? 1750 : 700;
+            // SPEED_SMART: tuned for Sand Sorting Challenge Unity pour & fly-to-box animations
+            settleMs = move.completesBottle ? 2200 : 900;
         }
 
         if (state.selectedIdx == move.from) {
@@ -646,10 +646,10 @@ public class BotService extends AccessibilityService {
         GestureDescription.Builder b = new GestureDescription.Builder();
         Path p1 = new Path();
         p1.moveTo(x1, y1);
-        b.addStroke(new GestureDescription.StrokeDescription(p1, 0L, 50L));
+        b.addStroke(new GestureDescription.StrokeDescription(p1, 0L, 55L));
         Path p2 = new Path();
         p2.moveTo(x2, y2);
-        b.addStroke(new GestureDescription.StrokeDescription(p2, 200L, 50L));
+        b.addStroke(new GestureDescription.StrokeDescription(p2, 240L, 55L));
 
         dispatchGesture(b.build(), new AccessibilityService.GestureResultCallback() {
             @Override

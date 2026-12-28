@@ -638,7 +638,7 @@ final class BottleReader {
                     int maxC = Math.max(r, Math.max(g, b));
                     int minC = Math.min(r, Math.min(g, b));
                     float sat = maxC > 0 ? (float) (maxC - minC) / maxC : 0f;
-                    if (sat > 0.50f && maxC > 110) {
+                    if (sat > 0.35f && maxC > 95) {
                         sr += r;
                         sg += g;
                         sb += b;
@@ -649,7 +649,7 @@ final class BottleReader {
             if (sc >= 25) {
                 int[] avg = {sr / sc, sg / sc, sb / sc};
                 int bestC = -1;
-                double bestD = 125.0;
+                double bestD = 155.0;
                 for (int c = 1; c <= colorCount; c++) {
                     double d = colorDist(avg, colorRgb[c]);
                     if (d < bestD) {
